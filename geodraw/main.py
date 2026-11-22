@@ -8,6 +8,11 @@ _log_path = os.path.join(os.path.dirname(__file__), "..", "error_log.txt")
 def _excepthook(exc_type, exc_value, exc_tb):
     msg = "".join(traceback.format_exception(exc_type, exc_value, exc_tb))
     try:
+        from core import session_log
+        session_log.log("LỖI:\n" + msg.rstrip())
+    except Exception:
+        pass
+    try:
         with open(_log_path, "w", encoding="utf-8") as f:
             f.write(msg)
     except Exception:
@@ -17,6 +22,10 @@ def _excepthook(exc_type, exc_value, exc_tb):
 sys.excepthook = _excepthook
 
 sys.path.insert(0, os.path.dirname(__file__))
+
+# Nhật ký phiên chạy: reset mỗi lần mở chương trình (xem core/session_log.py)
+from core import session_log
+session_log.start()
 
 try:
     from PyQt6.QtWidgets import QApplication
@@ -39,7 +48,9 @@ def main():
     from ui.main_window import MainWindow
     win = MainWindow()
     win.show()
-    return app.exec()
+    code = app.exec()
+    session_log.log(f"Đóng chương trình (mã thoát {code})")
+    return code
 
 
 def _close_terminal():

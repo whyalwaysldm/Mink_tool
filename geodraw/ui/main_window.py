@@ -12,6 +12,7 @@ from tools import ToolManager
 from ui.toolbar import ToolBar
 from ui.properties_panel import PropertiesPanel
 from ui.shortcut_editor import ShortcutEditorDialog
+from core import session_log
 from ui.settings_dialog import SettingsDialog
 from ui.style_dialog import StyleDialog
 from config.app_settings import AppSettings
@@ -128,7 +129,10 @@ class MainWindow(QMainWindow):
         sess.view = GeoView(sess.scene, self._tm)
         sess.view._session = sess
         self._session_no += 1
-        return self._tabs.addTab(sess.view, f"Phiên {self._session_no}")
+        name = f"Phiên {self._session_no}"
+        sess.scene.session_name = name      # gắn vào từng dòng session_log
+        session_log.log(f"Mở tab {name}")
+        return self._tabs.addTab(sess.view, name)
 
     def _new_session(self):
         """Ctrl+N: mở phiên làm việc mới trong tab mới, phiên cũ giữ nguyên."""
@@ -142,6 +146,7 @@ class MainWindow(QMainWindow):
         if idx < 0:
             return
         sess = self._tabs.widget(idx)._session
+        session_log.log(f"Chuyển sang tab {self._tabs.tabText(idx)}")
         self._tm.set_session(sess.scene, sess.history)
         self._props.set_scene(sess.scene)
 
@@ -157,6 +162,7 @@ class MainWindow(QMainWindow):
                 f"Đóng {self._tabs.tabText(idx)}? Hình vẽ trong phiên này sẽ mất.")
             if ans != QMessageBox.StandardButton.Yes:
                 return
+        session_log.log(f"Đóng tab {self._tabs.tabText(idx)}")
         self._tabs.removeTab(idx)     # → currentChanged sang tab khác
         view._session.history.stack.clear()
         view.deleteLater()

@@ -1,5 +1,16 @@
 from PyQt6.QtGui import QUndoStack, QUndoCommand
 from PyQt6.QtWidgets import QGraphicsScene
+from core import session_log
+
+
+def _log(verb: str, items: list, scene=None):
+    """Ghi vào session_log, kèm tên tab phiên làm việc."""
+    if scene is None and items:
+        scene = items[0].scene()
+    name = getattr(scene, "session_name", "")
+    tag = f"[{name}] " if name else ""
+    for it in items:
+        session_log.log(f"{tag}{verb}: {session_log.describe(it)}")
 
 
 def _dep_points(scene, items: list) -> dict:
@@ -24,7 +35,8 @@ def _attach(scene, items: list, deps: dict):
     """Thêm lại items và khôi phục liên kết phụ thuộc (đường tròn, trung điểm…
     tiếp tục đi theo điểm của nó sau khi hoàn tác)."""
     for item in items:
-        scene.addItem(item)
+        if item.scene() is not scene:     # tool có thể đã thêm sẵn (điểm mới)
+            scene.addItem(item)
     for item in items:
         for p in deps.get(item, ()):
             p.add_dependent(item)
@@ -38,11 +50,16 @@ class _AddCmd(QUndoCommand):
         self.scene = scene
         self.item = item
         self.deps: dict = {}
+        self._done = False
 
     def redo(self):
         _attach(self.scene, [self.item], self.deps)
+        _log("Làm lại thêm" if self._done else "Thêm", [self.item],
+             self.scene)
+        self._done = True
 
     def undo(self):
+        _log("Hoàn tác thêm", [self.item], self.scene)
         self.deps = _detach(self.scene, [self.item])
 
 
@@ -52,12 +69,17 @@ class _RemoveCmd(QUndoCommand):
         self.scene = scene
         self.items = list(items)
         self.deps: dict = {}
+        self._done = False
 
     def redo(self):
+        _log("Làm lại xóa" if self._done else "Xóa", self.items,
+             self.scene)
+        self._done = True
         self.deps = _detach(self.scene, self.items)
 
     def undo(self):
         _attach(self.scene, self.items, self.deps)
+        _log("Hoàn tác xóa", self.items, self.scene)
 
 
 class _VisibilityCmd(QUndoCommand):
@@ -71,11 +93,13 @@ class _VisibilityCmd(QUndoCommand):
         self.old_states = [getattr(it, '_is_hidden', False) for it in items]
 
     def redo(self):
+        _log("Ẩn" if self.new_hidden else "Hiện", self.items)
         for it in self.items:
             if hasattr(it, 'set_hidden'):
                 it.set_hidden(self.new_hidden)
 
     def undo(self):
+        _log("Hoàn tác ẩn/hiện", self.items)
         for it, old in zip(self.items, self.old_states):
             if hasattr(it, 'set_hidden'):
                 it.set_hidden(old)
@@ -90,9 +114,11 @@ class _MoveCmd(QUndoCommand):
 
     def redo(self):
         self.item.setPos(self.new_pos)
+        _log("Di chuyển", [self.item])
 
     def undo(self):
         self.item.setPos(self.old_pos)
+        _log("Hoàn tác di chuyển", [self.item])
 
 
 class _LabelStyleCmd(QUndoCommand):
@@ -124,9 +150,11 @@ class _MoveGroupCmd(QUndoCommand):
 
     def redo(self):
         self._apply(2)
+        _log("Di chuyển", [m[0] for m in self.moves])
 
     def undo(self):
         self._apply(1)
+        _log("Hoàn tác di chuyển", [m[0] for m in self.moves])
 
 
 class History:

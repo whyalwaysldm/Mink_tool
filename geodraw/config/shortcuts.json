@@ -37,5 +37,5 @@
   "F9": "trapezoid",
   "F10": "hexagon",
   "F11": "pentagon",
-  "F12": "isosceles_trapezoid"
+  "Shift+F9": "isosceles_trapezoid"
 }

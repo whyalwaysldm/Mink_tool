@@ -43,7 +43,7 @@ _DEFAULT_SHORTCUTS = {
     "F5": "isosceles_right_triangle", "F6": "isosceles_triangle",
     "F7": "rhombus", "F8": "parallelogram",
     "F9": "trapezoid", "F10": "hexagon", "F11": "pentagon",
-    "F12": "isosceles_trapezoid",
+    "Shift+F9": "isosceles_trapezoid",
 }
 
 
@@ -122,6 +122,8 @@ class ToolManager(QObject):
         self._current_tool = self._tools[name]
         self._current_tool.activate()
         self._scene.set_tool(self._current_tool)
+        from core import session_log
+        session_log.log(f"Công cụ: {name}")
         self.tool_changed.emit(name)
 
     def set_session(self, scene, history):

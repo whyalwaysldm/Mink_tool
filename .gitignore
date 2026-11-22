@@ -1,6 +1,7 @@
 __pycache__/
 *.pyc
 error_log.txt
+session_log.txt
 .claude/settings.local.json
 
 # Python envs / build outputs / editors

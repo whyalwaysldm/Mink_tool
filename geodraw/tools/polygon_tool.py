@@ -9,6 +9,7 @@ from items.segment import SegmentItem
 
 class PolygonTool(BaseTool):
     name = "polygon"
+    shape_kind = None   # loại hình (quy tắc kéo đỉnh); None → dùng name
     _max_pts = None  # None = unlimited (close on double-click/Enter)
 
     def __init__(self, scene, history, tool_manager):
@@ -61,7 +62,8 @@ class PolygonTool(BaseTool):
         edges = [SegmentItem(self._pts[k], self._pts[(k + 1) % n])
                  for k in range(n)]
         label = "tam giác" if n == 3 else "đa giác"
-        poly = ShapeItem(self._pts, label, kind=self.name, edges=edges)
+        poly = ShapeItem(self._pts, label, kind=self.shape_kind or self.name,
+                         edges=edges)
         new_pts = [p for p, is_new in zip(self._pts, self._pts_new) if is_new]
         self.history.push_add_batch(self.scene, new_pts + [poly] + edges)
         self._pts = []
@@ -119,6 +121,7 @@ class TriangleAltitudesTool(TriangleTool):
     Tam giác tù: cạnh được kéo dài tới chân đường cao, đường cao kéo dài tới H.
     """
     name = "triangle_altitudes"
+    shape_kind = "triangle"   # tam giác thường: kéo đỉnh nào chỉ đỉnh đó đổi chỗ
 
     def activate(self):
         super().activate()

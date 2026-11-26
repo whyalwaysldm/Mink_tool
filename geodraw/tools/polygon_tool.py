@@ -117,7 +117,7 @@ class TriangleTool(PolygonTool):
 class TriangleAltitudesTool(TriangleTool):
     """
     Tam giác + 3 đường cao: click 3 đỉnh → tam giác, 3 chân đường cao, 3 đường
-    cao, ký hiệu góc vuông và trực tâm H. Kéo đỉnh → mọi thứ cập nhật theo.
+    cao và trực tâm H. Kéo đỉnh → mọi thứ cập nhật theo.
     Tam giác tù: cạnh được kéo dài tới chân đường cao, đường cao kéo dài tới H.
     """
     name = "triangle_altitudes"
@@ -133,7 +133,6 @@ class TriangleAltitudesTool(TriangleTool):
             return
         from items.constructed import FootPointItem
         from items.on_curve import IntersectionPointItem, anchor_points
-        from items.marks import RightAngleMarkItem
         pts = list(self._pts)
         self.history.stack.beginMacro("Tam giác + 3 đường cao")   # 1 bước hoàn tác
         super()._finish()
@@ -144,10 +143,7 @@ class TriangleAltitudesTool(TriangleTool):
             alt = SegmentItem(a, foot)
             alts.append(alt)
             # Cạnh kéo dài tới chân đường cao (trùng cạnh khi chân nằm trong cạnh)
-            far = b if (b.scenePos() - foot.scenePos()).manhattanLength() > \
-                (c.scenePos() - foot.scenePos()).manhattanLength() else c
-            extra += [foot, alt, SegmentItem(foot, b), SegmentItem(foot, c),
-                      RightAngleMarkItem(foot, a, far)]
+            extra += [foot, alt, SegmentItem(foot, b), SegmentItem(foot, c)]
         for it in extra:
             self.scene.addItem(it)
         # Trực tâm: giao của 2 đường cao (kéo dài nếu cần)

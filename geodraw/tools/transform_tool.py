@@ -15,7 +15,9 @@ Cách dùng:
 from PyQt6.QtCore import Qt, QPointF, QRectF
 from PyQt6.QtGui import QPen, QBrush, QColor, QTransform
 from PyQt6.QtWidgets import (QGraphicsItem, QGraphicsEllipseItem,
-                             QGraphicsLineItem, QInputDialog)
+                             QGraphicsLineItem, QInputDialog, QDialog,
+                             QSpinBox, QFrame, QLabel, QDialogButtonBox,
+                             QVBoxLayout, QHBoxLayout)
 from .base_tool import BaseTool
 from items.point import PointItem
 from items.segment import SegmentItem
@@ -290,17 +292,79 @@ class RotateTool(_TransformTool):
 class HomothetyTool(_TransformTool):
     name = "homothety"
     kind = HOMOTHETY
-    title = "Phép vị tự"
-    ratio = 2.0
+    num, den = 2, 1               # tỉ số k = tử số / mẫu số (nhớ lần trước)
+
+    @property
+    def ratio(self) -> float:
+        return HomothetyTool.num / HomothetyTool.den
 
     def _ask_params(self) -> bool:
         view = self.scene.views()[0] if self.scene.views() else None
-        val, ok = QInputDialog.getDouble(
-            view, "Phép vị tự", "Tỉ số vị tự k (có thể âm):",
-            HomothetyTool.ratio, -100.0, 100.0, 2)
-        if ok and abs(val) > 1e-9:
-            HomothetyTool.ratio = val
-        return ok
+        dlg = _RatioDialog(view, HomothetyTool.num, HomothetyTool.den)
+        if dlg.exec() != QDialog.DialogCode.Accepted:
+            return False
+        HomothetyTool.num, HomothetyTool.den = dlg.values()
+        return True
+
+    @property
+    def title(self) -> str:
+        n, d = HomothetyTool.num, HomothetyTool.den
+        return f"Phép vị tự k = {n}" + ("" if d == 1 else f"/{d}")
 
     def _transform(self) -> Transform:
-        return Transform(HOMOTHETY, center=_marks_for(self.scene)["center"], ratio=HomothetyTool.ratio)
+        return Transform(HOMOTHETY, center=_marks_for(self.scene)["center"],
+                         ratio=self.ratio)
+
+
+class _RatioDialog(QDialog):
+    """Nhập tỉ số vị tự k = tử số / mẫu số (số nguyên, tử có thể âm)."""
+
+    def __init__(self, parent, num: int, den: int):
+        super().__init__(parent)
+        self.setWindowTitle("Phép vị tự")
+        self._num = QSpinBox()
+        self._num.setRange(-999, 999)
+        self._num.setValue(num)
+        self._den = QSpinBox()
+        self._den.setRange(1, 999)
+        self._den.setValue(den)
+        bar = QFrame()
+        bar.setFrameShape(QFrame.Shape.HLine)
+        frac = QVBoxLayout()
+        frac.setSpacing(2)
+        frac.addWidget(self._num)
+        frac.addWidget(bar)
+        frac.addWidget(self._den)
+        row = QHBoxLayout()
+        row.addWidget(QLabel("Tỉ số vị tự  k ="))
+        row.addLayout(frac)
+        self._info = QLabel()
+        self._buttons = QDialogButtonBox(
+            QDialogButtonBox.StandardButton.Ok |
+            QDialogButtonBox.StandardButton.Cancel)
+        self._buttons.accepted.connect(self.accept)
+        self._buttons.rejected.connect(self.reject)
+        lay = QVBoxLayout(self)
+        lay.addWidget(QLabel("Nhập tử số và mẫu số (tử số có thể âm):"))
+        lay.addLayout(row)
+        lay.addWidget(self._info)
+        lay.addWidget(self._buttons)
+        self._num.valueChanged.connect(self._update)
+        self._den.valueChanged.connect(self._update)
+        self._update()
+        self._num.setFocus()
+        self._num.selectAll()
+
+    def _update(self, *_):
+        n, d = self._num.value(), self._den.value()
+        ok = n != 0
+        self._info.setText(f"k = {n / d:.4g}" if ok else "Tử số phải khác 0")
+        self._buttons.button(
+            QDialogButtonBox.StandardButton.Ok).setEnabled(ok)
+
+    def values(self) -> tuple:
+        """(tử, mẫu) đã rút gọn."""
+        from math import gcd
+        n, d = self._num.value(), self._den.value()
+        g = gcd(n, d) or 1
+        return n // g, d // g

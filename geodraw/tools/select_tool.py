@@ -228,9 +228,16 @@ class SelectTool(BaseTool):
         from tools.shape_sides import shape_for_sides, edit_shape_sides
         quad = shape_for_sides(([pt] if pt is not None else []) + hits)
         if quad is not None:
-            label = "Số đo cạnh / đường chéo…" if quad.kind == "rhombus"                 else "Số đo cạnh…"
+            label = ("Số đo cạnh / đường chéo…" if quad.kind == "rhombus"
+                     else "Số đo cạnh…")
             menu.addAction(label).triggered.connect(
                 lambda: edit_shape_sides(quad, self.scene, self.history))
+        from tools.triangle_sides import triangle_for_sides, edit_triangle_sides
+        tri_s = triangle_for_sides(([pt] if pt is not None else []) + hits)
+        if tri_s is not None:
+            menu.addAction("Độ dài cạnh (tỉ lệ)…").triggered.connect(
+                lambda: edit_triangle_sides(tri_s[0], tri_s[1],
+                                            self.scene, self.history))
         if pt is not None and not pt._is_hidden:
             name = f" {pt.label}" if pt.label else ""
             menu.addAction(f"Giấu điểm{name}").triggered.connect(

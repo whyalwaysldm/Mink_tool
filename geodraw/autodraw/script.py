@@ -4,7 +4,12 @@ AlphaGeometry ("h = orthocenter a b c") nhưng dùng từ khóa tiếng Việt k
 Hình dựng ra là hình động: điểm tự do kéo được, mọi điểm dựng tự cập nhật.
 
   tamgiac A B C              tam giác (A, B, C tự do)
-  duongtron O A              đường tròn tâm O đi qua A
+  duongtron O [A]            đường tròn tâm O (đi qua A; không có A → điểm
+                             bán kính không tên, kéo để đổi bán kính)
+  diemngoai M O              M nằm ngoài (O)
+  tieptuyen A B M O          2 tiếp tuyến MA, MB từ M tới (O)
+  cattuyen C D M O           cát tuyến MCD (D kéo được trên (O))
+  giaotieptuyen P B C O      tiếp tuyến tại B và C của (O) cắt nhau tại P
   tamgiacnoitiep A B C O     tam giác ABC nội tiếp đường tròn (O)
   ngoaitiep O A B C          đường tròn ngoại tiếp tam giác ABC, tâm O
   diemtren M O [A C]         M trên (O) (nếu có A C: trên cung nhỏ AC)
@@ -25,6 +30,7 @@ import math
 from PyQt6.QtCore import QPointF
 
 COMMANDS = ("tamgiac", "duongtron", "tamgiacnoitiep", "ngoaitiep", "diemtren",
+            "diemngoai", "tieptuyen", "cattuyen", "giaotieptuyen",
             "diemtrendoan", "trungdiem", "hinhchieu", "tructam", "trongtam",
             "tamnoitiep", "doixung", "doixungtam", "duongkinh", "giao",
             "giaotron", "doan", "duongthang", "tia")
@@ -146,21 +152,69 @@ class Builder:
             self._add(e)
         self._add(ShapeItem(P, "tam giác", kind="triangle", edges=edges))
 
-    def c_duongtron(self, o, a):
+    def c_duongtron(self, o, a=None):
         from items.point import PointItem
         from items.circle import CircleItem
-        O = self.points.get(o) or self._name(o, PointItem(QPointF(self.cx, self.cy)))
-        A = self.points.get(a) or self._name(
-            a, PointItem(QPointF(O.scenePos().x() + self.R * math.cos(math.radians(-110)),
-                                 O.scenePos().y() + self.R * math.sin(math.radians(-110)))))
+        # Đường tròn đứng riêng (không có tam giác nội tiếp) lệch trái để chừa
+        # chỗ cho điểm nằm ngoài
+        ox = self.cx if a else self.cx - 0.45 * self.R
+        O = self.points.get(o) or self._name(o, PointItem(QPointF(ox, self.cy)))
+        ang = math.radians(-110 if a else -90)
+        pos = QPointF(O.scenePos().x() + self.R * math.cos(ang),
+                      O.scenePos().y() + self.R * math.sin(ang))
+        if a:
+            A = self.points.get(a) or self._name(a, PointItem(pos))
+        else:
+            A = self._add(PointItem(pos))          # điểm bán kính, không tên
         self.circles[o] = self._add(CircleItem(O, A))
+
+    def c_diemngoai(self, m, o):
+        from items.point import PointItem
+        c = self._circle_curve(self.circle(o))[1]
+        self._name(m, PointItem(QPointF(c.x() + 1.85 * self.R, c.y() + 0.1 * self.R)))
+
+    def c_tieptuyen(self, a, b, m, o):
+        from items.tangent_point import TangentPointItem, tangent_point
+        M, circ = self.pt(m), self.circle(o)
+        if tangent_point(M.scenePos(), self._circle_curve(circ), 1) is None:
+            raise ScriptError(f"{m} không nằm ngoài ({o})")
+        anchors = self._anchors(circ) + [M]
+        for name, side in ((a, -1), (b, 1)):          # A phía trên, B phía dưới
+            T = self._name(name, TangentPointItem(M, circ, side, anchors))
+            self.seg(M, T)
+
+    def c_cattuyen(self, c, d, m, o):
+        from items.on_curve import IntersectionPointItem
+        from utils.snap_engine import curves_of, intersect_curves
+        M, circ = self.pt(m), self.circle(o)
+        cen = self._circle_curve(circ)[1]
+        pm = M.scenePos()
+        base = math.degrees(math.atan2(pm.y() - cen.y(), pm.x() - cen.x()))
+        D = self._on_circle(d, circ, base + 180 - 32)  # đầu xa, kéo được
+        ln = self._helper_line(M, D)
+        pts = intersect_curves(curves_of(ln)[0], self._circle_curve(circ), extend=True)
+        if len(pts) < 2:
+            raise ScriptError(f"Cát tuyến từ {m} không cắt ({o})")
+        pos = min(pts, key=lambda q: (q.x() - pm.x()) ** 2 + (q.y() - pm.y()) ** 2)
+        anchors = [M, D] + [p for p in self._anchors(circ) if p not in (M, D)]
+        C = self._name(c, IntersectionPointItem(ln, 0, circ, 0, pos, anchors))
+        self.seg(M, D)
+
+    def c_giaotieptuyen(self, p, b, c, o):
+        from items.computed import ComputedPointItem, tangents_meet
+        B, C, O = self.pt(b), self.pt(c), self.pt(o)
+        if o not in self.circles:
+            raise ScriptError(f"Chưa có đường tròn ({o})")
+        P = self._name(p, ComputedPointItem([O, B, C], tangents_meet))
+        self.seg(P, B)
+        self.seg(P, C)
 
     def c_tamgiacnoitiep(self, a, b, c, o):
         if o not in self.circles:
             self.c_duongtron(o, a)
         circ = self.circle(o)
         P = []
-        for name, ang in ((a, -110), (b, 165), (c, 20)):   # nhọn, không cân
+        for name, ang in ((a, -95), (b, 145), (c, 30)):    # nhọn, không cân, AB < AC
             P.append(self.points.get(name) or self._on_circle(name, circ, ang))
         self._triangle(P)
 
@@ -197,7 +251,9 @@ class Builder:
 
     def c_trungdiem(self, m, a, b):
         from items.midpoint import MidpointItem
-        self._name(m, MidpointItem(self.pt(a), self.pt(b)))
+        A, B = self.pt(a), self.pt(b)
+        self.seg(A, B)
+        self._name(m, MidpointItem(A, B))
 
     def c_hinhchieu(self, e, m, a, b):
         from items.constructed import FootPointItem
@@ -246,8 +302,8 @@ class Builder:
         if not ip:
             raise ScriptError(f"{a}{b} và {c}{d} không cắt nhau")
         X = self._name(x, IntersectionPointItem(l1, 0, l2, 0, ip[0], [A, B, C, D]))
-        self.seg(X, B if _farther(B, A, X) else A)
-        self.seg(X, D if _farther(D, C, X) else C)
+        for p in (A, B, C, D):             # 2 đường, kéo dài tới giao điểm
+            self.seg(X, p)
 
     def c_giaotron(self, k, a, h, o):
         from items.on_curve import IntersectionPointItem

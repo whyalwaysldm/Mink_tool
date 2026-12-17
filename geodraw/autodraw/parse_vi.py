@@ -14,7 +14,7 @@ _N = r"(?-i:[A-Z](?:_?\d+|'+)?)"
 _NL = rf"{_N}(?:\s*(?:,|và)\s*{_N})*"           # danh sách tên điểm
 _P = rf"{_N}{_N}"                                 # tên đoạn / đường: AB
 _PL = rf"{_P}(?:\s*(?:,|và)\s*{_P})*"
-_C = rf"\(\s*({_N})\s*\)"                          # đường tròn (O)
+_C = rf"\(\s*({_N})\s*(?:;\s*[^)]*)?\)"            # đường tròn (O) hoặc (O; R)
 
 _name_re = re.compile(_N)
 
@@ -52,6 +52,7 @@ def _norm(text: str) -> str:
     text = unicodedata.normalize("NFC", text)
     text = text.replace("Δ", "tam giác ").replace("∆", "tam giác ")
     text = text.replace("’", "'").replace("′", "'").replace("″", "''")
+    text = text.replace("∩", " cắt ")
     return re.sub(r"[ \t]+", " ", text)
 
 
@@ -81,6 +82,52 @@ def parse(text: str) -> tuple:
             st.emit(f"tamgiacnoitiep {a} {b} {c} {o}", (a, b, c, o))
         else:
             st.emit(f"tamgiac {a} {b} {c}", (a, b, c))
+
+    # ── Đường tròn đứng riêng: "Cho (O)", "Cho (O; R)", "đường tròn (O)" ──
+    @rule(rf"(?:cho|đường tròn)\s+{_C}")
+    def _circle(m):
+        if st.circle is None and st.tri is None:
+            st.circle = m.group(1)
+            st.emit(f"duongtron {m.group(1)}", (m.group(1),))
+
+    @rule(rf"({_N})\s+(?:là\s+)?(?:một\s+)?(?:điểm\s+)?nằm\s+(?:ở\s+)?ngoài\s+"
+          rf"(?:đường tròn)?\s*(?:{_C})?")
+    def _outside(m):
+        if st.circle is None and m.group(2) and st.tri is None:
+            st.circle = m.group(2)            # "Cho điểm M nằm ngoài (O)"
+            st.emit(f"duongtron {m.group(2)}", (m.group(2),))
+        if st.circle:
+            st.emit(f"diemngoai {m.group(1)} {st.circle}", (m.group(1),))
+
+    # ── Tiếp tuyến, cát tuyến ─────────────────────────────────────────
+    @rule(rf"tiếp tuyến\s+({_N})({_N})\s*(?:,|và)\s*({_N})({_N})")
+    def _tangents(m):
+        p, a, p2, b = (m.group(i) for i in range(1, 5))
+        if st.circle and p == p2:
+            st.emit(f"tieptuyen {a} {b} {p} {st.circle}", (a, b))
+
+    @rule(rf"cát tuyến\s+({_N})({_N})({_N})")
+    def _secant(m):
+        p, c, d = m.group(1), m.group(2), m.group(3)
+        if st.circle:
+            st.emit(f"cattuyen {c} {d} {p} {st.circle}", (c, d))
+
+    @rule(rf"đường thẳng\s+(?:đi\s+)?qua\s+({_N})\s+cắt\s+(?:đường tròn\s+)?{_C}\s+"
+          rf"tại\s+({_N})\s*(?:,|và)\s*({_N})"
+          rf"(?:\s+và\s+cắt\s+(?:đoạn\s+|đường thẳng\s+|cạnh\s+)?({_N})({_N})\s+"
+          rf"tại\s+({_N}))?")
+    def _line_through(m):
+        p, o, c, d = m.group(1), m.group(2), m.group(3), m.group(4)
+        st.emit(f"cattuyen {c} {d} {p} {o}", (c, d))
+        if m.group(7):
+            st.emit(f"giao {m.group(7)} {p} {d} {m.group(5)} {m.group(6)}", (m.group(7),))
+
+    @rule(rf"tiếp tuyến\s+tại\s+({_N})\s*(?:,|và)\s*({_N})\s+(?:của\s+(?:đường tròn\s+)?"
+          rf"{_C}\s+)?cắt nhau\s+tại\s+({_N})")
+    def _tangents_meet(m):
+        b, c, o, p = m.group(1), m.group(2), m.group(3) or st.circle, m.group(4)
+        if o:
+            st.emit(f"giaotieptuyen {p} {b} {c} {o}", (p,))
 
     # ── Tâm đường tròn ngoại tiếp / nội tiếp, trực tâm, trọng tâm ─────
     @rule(rf"({_N})\s+là\s+tâm\s+(?:của\s+)?đường tròn\s+ngoại tiếp")

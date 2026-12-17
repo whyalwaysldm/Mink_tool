@@ -70,3 +70,14 @@ def incenter(a: QPointF, b: QPointF, c: QPointF):
         return None
     return QPointF((la * a.x() + lb * b.x() + lc * c.x()) / s,
                    (la * a.y() + lb * b.y() + lc * c.y()) / s)
+
+
+def tangents_meet(o: QPointF, b: QPointF, c: QPointF):
+    """Giao 2 tiếp tuyến tại B, C của đường tròn tâm O (qua B, C)."""
+    mx, my = (b.x() + c.x()) / 2, (b.y() + c.y()) / 2
+    d2 = (mx - o.x()) ** 2 + (my - o.y()) ** 2
+    if d2 < 1e-6:
+        return None                    # BC là đường kính: 2 tiếp tuyến song song
+    r2 = (b.x() - o.x()) ** 2 + (b.y() - o.y()) ** 2
+    k = r2 / d2
+    return QPointF(o.x() + (mx - o.x()) * k, o.y() + (my - o.y()) * k)

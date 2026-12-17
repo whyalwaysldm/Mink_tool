@@ -18,8 +18,9 @@ class TangentLinesTool(BaseTool):
     """
     Hai tiếp tuyến từ một điểm nằm ngoài đường tròn.
 
-    • Click tâm, click điểm xác định bán kính, rồi click điểm nằm ngoài
-      → vẽ cả đường tròn, điểm ngoài, 2 tiếp điểm và 2 tiếp tuyến.
+    • Click tâm, click tiếp điểm thứ nhất (quyết định bán kính), rồi click
+      tiếp điểm thứ hai (trượt trên đường tròn) → vẽ đường tròn, 2 tiếp
+      tuyến và giao điểm của chúng.
     • Hoặc click vào một đường tròn có sẵn, rồi click điểm nằm ngoài.
     • Hoặc Ctrl + click 1 điểm và 1 đường tròn (công cụ Chọn) rồi bấm Y.
     Kéo tâm, điểm bán kính hoặc điểm ngoài → tiếp điểm, tiếp tuyến đi theo.
@@ -63,10 +64,13 @@ class TangentLinesTool(BaseTool):
         self._remove_ghosts()
 
     def _hint(self):
-        if self._circle is not None or self._radius_pt is not None:
+        if self._radius_pt is not None:
+            msg = "Tiếp tuyến: click tiếp điểm thứ hai (trên đường tròn)"
+        elif self._circle is not None:
             msg = "Tiếp tuyến: click điểm nằm ngoài đường tròn"
         elif self._center is not None:
-            msg = "Tiếp tuyến: click để chọn bán kính đường tròn"
+            msg = ("Tiếp tuyến: click tiếp điểm thứ nhất "
+                   "(quyết định bán kính đường tròn)")
         else:
             msg = ("Tiếp tuyến: click tâm đường tròn (hoặc click vào một "
                    "đường tròn có sẵn)")
@@ -166,6 +170,10 @@ class TangentLinesTool(BaseTool):
             self._remove_ghosts()
             self._hint()
             return
+        if self._radius_pt is not None:
+            # Bước cuối (đường tròn mới): tiếp điểm thứ hai trên đường tròn
+            self._finish_two_points(pos)
+            return
         # Bước cuối: điểm nằm ngoài
         curve = self._current_curve()
         p = self._point_at(pos)
@@ -177,6 +185,45 @@ class TangentLinesTool(BaseTool):
                 "Tiếp tuyến: điểm phải nằm ngoài đường tròn")
             return
         self._finish(p)
+
+    def _second_touch(self, pos: QPointF):
+        """Vị trí tiếp điểm thứ hai: chiếu pos lên đường tròn; None nếu
+        trùng tiếp điểm 1 hoặc đối tâm (2 tiếp tuyến song song)."""
+        import math
+        c = self._center.scenePos()
+        t1 = self._radius_pt.scenePos()
+        r = math.hypot(t1.x() - c.x(), t1.y() - c.y())
+        d = math.hypot(pos.x() - c.x(), pos.y() - c.y())
+        if r < 1 or d < 1e-6:
+            return None
+        q = QPointF(c.x() + (pos.x() - c.x()) * r / d, c.y() + (pos.y() - c.y()) * r / d)
+        cos_a = ((t1.x() - c.x()) * (q.x() - c.x()) + (t1.y() - c.y()) * (q.y() - c.y())) / (r * r)
+        if cos_a > 0.995 or cos_a < -0.97:
+            return None
+        return q
+
+    def _finish_two_points(self, pos: QPointF):
+        from items.on_curve import PointOnCurveItem
+        from items.computed import ComputedPointItem, tangents_meet
+        q = self._second_touch(pos)
+        if q is None:
+            self.tm.status_hint.emit(
+                "Tiếp tuyến: tiếp điểm thứ hai không được trùng hoặc đối tâm "
+                "với tiếp điểm thứ nhất")
+            return
+        circle, o, t1 = self._circle, self._center, self._radius_pt
+        t2 = PointOnCurveItem(circle, 0, q, [o, t1])
+        p = ComputedPointItem([o, t1, t2], tangents_meet)
+        items = list(self._new) + [t2, p, SegmentItem(p, t1), SegmentItem(p, t2)]
+        for it in items:
+            if it.scene() is None:
+                self.scene.addItem(it)
+        self.history.push_add_batch(self.scene, items)
+        self._new = []
+        self._clear_state()
+        self.tm.status_hint.emit(
+            "✓ Đã vẽ đường tròn và 2 tiếp tuyến — kéo tiếp điểm 1 để đổi bán "
+            "kính, kéo tiếp điểm 2 trượt trên đường tròn")
 
     def _finish(self, p: PointItem):
         circle = self._circle
@@ -208,6 +255,23 @@ class TangentLinesTool(BaseTool):
             c = self._center.scenePos()
             r = ((spos.x() - c.x()) ** 2 + (spos.y() - c.y()) ** 2) ** 0.5
             self._show_ghost_circle(c, r)
+            return
+        if self._radius_pt is not None:
+            from items.computed import tangents_meet
+            q = self._second_touch(spos)
+            t1 = self._radius_pt.scenePos()
+            p = tangents_meet(self._center.scenePos(), t1, q) if q else None
+            path = QPainterPath()
+            if p is not None:
+                path.moveTo(t1)
+                path.lineTo(p)
+                path.lineTo(q)
+            if self._ghost_lines is None:
+                self._ghost_lines = QGraphicsPathItem()
+                self._ghost_lines.setPen(self._ghost_pen())
+                self._ghost_lines.setZValue(50)
+                self.scene.addItem(self._ghost_lines)
+            self._ghost_lines.setPath(path)
             return
         curve = self._current_curve()
         if curve is not None:

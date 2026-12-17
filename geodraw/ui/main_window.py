@@ -177,6 +177,10 @@ class MainWindow(QMainWindow):
         act_new.setShortcut("Ctrl+N")
         act_new.triggered.connect(self._new_session)
         file_menu.addAction(act_new)
+        act_auto = QAction("Vẽ hình từ đề bài… (Ctrl+D)", self)
+        act_auto.setShortcut("Ctrl+D")
+        act_auto.triggered.connect(self._auto_draw)
+        file_menu.addAction(act_auto)
         file_menu.addSeparator()
 
         act_png = QAction("Lưu PNG (Ctrl+S)", self)
@@ -405,6 +409,29 @@ class MainWindow(QMainWindow):
             self.statusBar().showMessage(f"✓ Đã hiện lại {len(pts)} điểm", 2500)
         else:
             self.statusBar().showMessage("Không có điểm nào đang bị giấu", 2000)
+
+    def _auto_draw(self):
+        """Vẽ hình tự động từ đề bài (đề → lệnh dựng → hình động)."""
+        from ui.autodraw_dialog import AutoDrawDialog
+        from autodraw.script import build, ScriptError
+        dlg = AutoDrawDialog(self)
+        while dlg.exec():
+            opened = dlg.new_tab.isChecked()
+            if opened:
+                self._new_session()
+            try:
+                b = build(self._scene, self._history, dlg.result_script())
+            except ScriptError as e:
+                if opened:                    # bỏ tab trống vừa mở
+                    self._close_session(self._tabs.currentIndex())
+                dlg.info.setText(f"⚠ {e}")
+                continue
+            msg = f"✓ Đã vẽ hình ({len(b.points)} điểm)"
+            if b.warnings:
+                msg += " — " + "; ".join(b.warnings)
+            self.statusBar().showMessage(msg, 6000)
+            self._tm.activate("select")
+            break
 
     def _clear_all(self):
         self._scene.clear()

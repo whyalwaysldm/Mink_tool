@@ -110,6 +110,8 @@ def _collect_curves(scene) -> tuple:
     """(curves, hosts) — hosts[i] = (item, chỉ số curve trong curves_of(item))."""
     curves, hosts = [], []
     for item in scene.items():
+        if not item.isVisible():
+            continue                    # đường phụ ẩn: không bắt dính
         for k, c in enumerate(curves_of(item)):
             curves.append(c)
             hosts.append((item, k))
